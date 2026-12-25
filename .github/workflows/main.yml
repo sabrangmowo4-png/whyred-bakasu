@@ -1,27 +1,27 @@
 name: Whyred Kernel 4.19 - BakaSU + NoMount + CIP + BBR + BORE + Maple
 
 # Simpan file ini di: .github/workflows/bakasu-whyred.yml
-# PEMBARUAN: disamakan dengan workflow lavender / main:
+# PEMBARUAN: pin BakaSU 35351 (4ccbfff0) + uji porting re-noroi (laporan). Sebelumnya disamakan dengan workflow lavender / main:
 #            selinux_hide_expand versi lavender (skrip tertanam, hunk inode_setxattr via jangkar) | merge tag CAF LA.UM.12.2.1.r1-04000-sdm660.0
 #            sesudah merge CIP + langkah verifikasi (input merge_caf; tag di env CAF_TAG) | NoMount v2.4.0 dengan retry unduh + cek struktur |
 #            Maya memory tuning (RystX) + LZO-RLE zram + backport CodeLinaro c9 (input maya_mem_commits) + verifikasi LZO-RLE dan ZRAM/kompresor.
-#            BakaSU dinaikkan ke manager v1.0.0 (35348, commit fa2d5e6d), sama dengan lavender: repo BakaSU hanya punya tag v1.0.0 sekarang,
+#            BakaSU dinaikkan ke manager v1.0.0 (35351, commit 4ccbfff0): repo BakaSU hanya punya tag v1.0.0 sekarang,
 #            jadi commit 07ca95c7 (35337) tidak bisa di-describe dan langkah 'Verifikasi pasangan KSU/KSUD' gagal. Langkah itu dihapus. Langkah audit zram lz4kd/lz4kdr khusus whyred dihapus: backends[] zcomp.c
 #            sudah memuat lz4kd/lz4kdr, dan kompresor diverifikasi oleh langkah 'Verifikasi ZRAM + kompresor' (sama dengan lavender).
 #            Batas 25 input workflow_dispatch: cip_commit dan susfs_kernel_patch dipindah ke env (CIP_PIN, SUSFS_KERNEL_PATCH) untuk memberi
 #            tempat merge_caf dan maya_mem_commits.
 # Jalankan dari tab Actions -> "Whyred Kernel 4.19 - BakaSU + NoMount + CIP + BBR + BORE + Maple" -> Run workflow
 #
-# WHYRED (Redmi Note 5 Pro, SDM660). Dibuat dari workflow lavender BakaSU 35348: seluruh langkah IDENTIK (sumber, CIP, Maya,
+# WHYRED (Redmi Note 5 Pro, SDM660). Dibuat dari workflow lavender BakaSU 35351: seluruh langkah IDENTIK (sumber, CIP, Maya,
 # BakaSU auto-pin sesuai versionCode, SUSFS Jack v2.4.0, NoMount v2.4.0, fgetpriority, BBR, BORE, Maple, Reflex, Samsung SSG, clang 24.0.1).
 # Yang berbeda hanya: defconfig (vendor/whyred-perf_defconfig), LTO default full (resep whyred), packaging AnyKernel3 whyred
 # (block boot + devicecheck), nama zip/release, ditambah dua hal khusus whyred: opsi DroidSpaces dan perbaikan cgroup noprefix + xt_qtaguid.
 #
 # Nama kernel : suffix "かいぜん" (uname -r = CONFIG_LOCALVERSION defconfig + "-かいぜん"); nama file zip memakai romaji "Kaizen".
 # Metode root : BakaSU (Baka-SU/BakaSU) built-in (CONFIG_KSU=y), mode "SUSFS Inline Hook". Manager: APK com.resukisu.resukisu
-#               v1.0.0 (versionCode 35348; ksud di APK = 1.0.0-7-gfa2d5e6d, UAPI 7), sertifikat "ReSukiSU" size 0x377 sha256 d3469712...
-#               ksu_ref default = KOSONG: selama ksu_version_code = 35348, workflow memakai commit sumber yang tertanam di APK
-#               (KSU_APK_COMMIT = fa2d5e6d). Untuk versionCode lain dipilih commit ke-N, diverifikasi dengan hitungan commit; bila tidak
+#               v1.0.0 (versionCode 35351; ksud di APK = 1.0.0-10-g4ccbfff0, UAPI 7), sertifikat "ReSukiSU" size 0x377 sha256 d3469712...
+#               ksu_ref default = KOSONG: selama ksu_version_code = 35351, workflow memakai commit sumber yang tertanam di APK
+#               (KSU_APK_COMMIT = 4ccbfff0). Untuk versionCode lain dipilih commit ke-N, diverifikasi dengan hitungan commit; bila tidak
 #               ketemu, pakai ujung branch + peringatan. Gerbang SELinux (fix detection point, fallback is_original, ksu_advance_original_types) tetap aktif.
 #               Versi driver: angka KSU_VERSION dipaksa = versionCode manager lewat variabel make, TANPA mengubah/commit apa pun di KernelSU/.
 # SUSFS       : v2.4.0, patch Jack "susfs_patch_to_4.19 (11)" (file yang Anda kirim) tertanam di file ini (tar.xz + base64) bersama skrip hook
@@ -42,7 +42,7 @@ on:
   workflow_dispatch:
     inputs:
       ksu_ref:
-        description: "Hash commit / tag / branch BakaSU (Baka-SU/BakaSU). KOSONG (default) = otomatis: commit yang tertanam di APK (fa2d5e6d) untuk ksu_version_code 35348, atau commit yang versionCode-nya sama dengan ksu_version_code; bila tidak ditemukan, memakai ujung branch dengan peringatan. Isi hash untuk memaksa commit tertentu."
+        description: "Hash commit / tag / branch BakaSU (Baka-SU/BakaSU). KOSONG (default) = otomatis: commit yang tertanam di APK (4ccbfff0) untuk ksu_version_code 35351, atau commit yang versionCode-nya sama dengan ksu_version_code; bila tidak ditemukan, memakai ujung branch dengan peringatan. Isi hash untuk memaksa commit tertentu."
         default: ""
         required: false
         type: string
@@ -55,8 +55,8 @@ on:
         type: boolean
         default: true
       ksu_version_code:
-        description: "versionCode manager BakaSU yang dipakai. Default 35348 = APK BakaSU_v1.0.0_35348."
-        default: "35348"
+        description: "versionCode manager BakaSU yang dipakai. Default 35351 = APK BakaSU_v1.0.0_35351."
+        default: "35351"
         required: false
         type: string
       kernel_repo:
@@ -190,11 +190,11 @@ env:
   # guard konteks privileged (ksu/magisk/lsposed/adbroot/kp, dll.) dari UID aplikasi + tanpa "-dirty" di KSU_COMMIT_SHA. 'false' untuk mematikan.
   SELINUX_HIDE_EXPAND: "true"
   KSU_SYNC_VERSION: ${{ inputs.ksu_sync_version == false && 'false' || 'true' }}
-  KSU_VERSION_CODE: ${{ inputs.ksu_version_code || '35348' }}
-  # Identitas manager BakaSU v1.0.0 versionCode 35348 (diekstrak dari APK: com.resukisu.resukisu, sertifikat v2 ReSukiSU size 0x377 sha256 d3469712...; sama dengan APK 35285-35346)
-  # Commit sumber yang tertanam di ksud APK 35348 (versi ksud 1.0.0-7-gfa2d5e6d, UAPI 7). Dipakai sebagai pin otomatis bila ksu_ref kosong.
-  KSU_APK_CODE: "35348"
-  KSU_APK_COMMIT: "fa2d5e6d"
+  KSU_VERSION_CODE: ${{ inputs.ksu_version_code || '35351' }}
+  # Identitas manager BakaSU v1.0.0 versionCode 35351 (diekstrak dari APK 35351: com.resukisu.resukisu, sertifikat v2 ReSukiSU size 0x377 sha256 d3469712...; sama dengan APK 35285-35346)
+  # Commit sumber yang tertanam di ksud APK 35351 (versi ksud 1.0.0-10-g4ccbfff0, UAPI 7). Dipakai sebagai pin otomatis bila ksu_ref kosong.
+  KSU_APK_CODE: "35351"
+  KSU_APK_COMMIT: "4ccbfff0"
   KSU_APK_UAPI: "7"
   KSU_MANAGER_PKG: com.resukisu.resukisu
   KSU_MANAGER_CERT_SIZE: "0x377"
@@ -205,6 +205,10 @@ env:
   MAPLE_ENABLE: ${{ inputs.enable_maple == false && 'false' || 'true' }}
   MAPLE_DEFAULT: 'true'
 
+  # --- Uji porting commit re-noroi (laporan saja). 'false' untuk mematikan. Urutan rentang: lama dulu. ---
+  PORT_PROBE: "true"
+  PORT_REPO: https://github.com/re-noroi/kernel_sm8250
+  PORT_RANGES: "f93def9604dd3cb4e046a09ce923c9166f6e23c9..16521a6e2b43f694f0445212ccf0beaea8e8ce9d 16521a6e2b43f694f0445212ccf0beaea8e8ce9d..521f3a7d29d6b673eb48d772ce5d6b3678b68728"
   # --- Upstream CIP (merge ke tree sebelum patch lain) ---
   CIP_MERGE: ${{ inputs.merge_cip == false && 'false' || 'true' }}
   CIP_REPO: https://git.kernel.org/pub/scm/linux/kernel/git/cip/linux-cip.git
@@ -2232,7 +2236,7 @@ jobs:
           echo "Branch bawaan repo: ${BR:-?}"
           if [ -z "$KSU_REF" ]; then
             KSU_REF_NOTE="ujung branch ${BR:-bawaan} (commit terbaru)"
-            # Pin 1 (utama): commit sumber yang tertanam di APK manager (ksud 1.0.0-7-gfa2d5e6d). Berlaku bila ksu_version_code = versionCode APK itu.
+            # Pin 1 (utama): commit sumber yang tertanam di APK manager (ksud 1.0.0-10-g4ccbfff0). Berlaku bila ksu_version_code = versionCode APK itu.
             PINNED=0
             if [ "$KSU_VERSION_CODE" = "$KSU_APK_CODE" ] && [ -n "$KSU_APK_COMMIT" ] \
                && git -C KernelSU rev-parse -q --verify "${KSU_APK_COMMIT}^{commit}" >/dev/null \
@@ -2406,7 +2410,7 @@ jobs:
             echo "(nama paket ${KSU_MANAGER_PKG} tidak muncul di kernel/; wajar bila driver hanya memeriksa tanda tangan)"
           fi
 
-          # 3) Versi: samakan angka versi driver dengan versionCode manager (APK BakaSU v1.0.0 = 35348).
+          # 3) Versi: samakan angka versi driver dengan versionCode manager (APK BakaSU v1.0.0 = 35351).
           CODE="$KSU_VERSION_CODE"
           case "$CODE" in ''|*[!0-9]*) echo "::error::ksu_version_code harus angka (dapat: '$CODE')"; exit 1 ;; esac
           VPAT='(^|[[:space:]])(override[[:space:]]+)?KSU_VERSION[[:space:]]*[:?]?=|DKSU_VERSION='
@@ -4835,3 +4839,71 @@ jobs:
             --repo "${{ github.repository }}" \
             --title "${{ inputs.kernel_name }} $TAG" \
             --notes "Versi source: st${ST_VERSION}. Maya Kernel cherry-pick: ${MAYA_MERGE}. LTO: ${LTO_FINAL:-none}. Kernel whyred dari ${{ inputs.kernel_repo }} (${{ inputs.kernel_branch }}) + upstream CIP merge: ${CIP_MERGED:-tidak} ${CIP_COMMIT:+@ ${CIP_COMMIT:0:8}} + BakaSU ${KSU_LABEL:-$KSU_REF} @ ${KSU_COMMIT:0:8} (SELinux: ${KSU_SEL_NOTE}, hook: ${KSU_HOOK_MODE}) + NoMount: ${NOMOUNT_ENABLE} (${NOMOUNT_TAG}, built-in) + SUSFS: ${SUSFS_ENABLE} (${SUSFS_VER:-tidak}, sisi-KernelSU: ${SUSFS_GLUE:-tidak}) + fgetpriority: ${FGP_ENABLE} (${FGP_COMMIT:0:8}, built-in) + Maple I/O: ${MAPLE_ENABLE}. Maya memory tuning + backport CodeLinaro 5.15 (mmcc, qmi, dwc3): ${MAYA_MEM_PICKED:-0} commit; CRYPTO_LZO (LZO-RLE zram): ${LZO_RLE:-0}. CAF: ${CAF_MERGED:-tidak} (${CAF_TAG_USED:-$CAF_TAG}). Versi driver ${KSU_DRV_VERSION} = manager versionCode ${KSU_MGR_CODE}. Manager: BakaSU v1.0.0 (com.resukisu.resukisu, versionCode ${KSU_MGR_CODE}) dari https://github.com/Baka-SU/BakaSU; sertifikat manager diperiksa terhadap driver."
+
+      # ---------------------------------------------------------------------------------------------
+      # UJI PORTING (informasi saja): coba cherry-pick commit re-noroi/kernel_sm8250 satu per satu di
+      # worktree TERPISAH. Tidak mengubah kernel yang sudah dibuild. Hasilnya diunggah sebagai artifact.
+      # ---------------------------------------------------------------------------------------------
+      - name: Uji porting commit re-noroi (maple tree, per-VMA lock, BBRv3, ROCCET, BPF, softlock)
+        if: ${{ always() && env.PORT_PROBE == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 90
+        working-directory: kernel
+        run: |
+          set -uo pipefail
+          OUT="$GITHUB_WORKSPACE/port-report"; mkdir -p "$OUT"
+          WT="$RUNNER_TEMP/port-wt"
+          git cherry-pick --abort 2>/dev/null || true
+          git remote remove port 2>/dev/null || true
+          git remote add port "$PORT_REPO"
+          SHAS="$(for r in $PORT_RANGES; do echo "${r%%..*}"; echo "${r##*..}"; done | sort -u)"
+          git fetch --no-tags --filter=blob:none port $SHAS || { echo "::error::fetch $PORT_REPO gagal"; exit 1; }
+          git worktree add -f --detach "$WT" HEAD || exit 1
+          g() { git -C "$WT" -c user.name=probe -c user.email=probe@localhost "$@"; }
+          printf 'status\tkelompok\tcommit\tjudul\tfile_konflik\n' > "$OUT/port-report.tsv"
+          for r in $PORT_RANGES; do
+            echo "== Rentang $r =="
+            git log --reverse --topo-order --format='%h %s' "$r" > "$OUT/commits-${r:0:8}.txt" || continue
+            for c in $(git rev-list --reverse --topo-order --no-merges "$r"); do
+              subj="$(git log -1 --format=%s "$c" | tr '\t' ' ')"
+              files="$(git diff-tree --no-commit-id --name-only -r "$c")"
+              key="$(printf '%s\n%s' "$subj" "$files" | tr 'A-Z' 'a-z')"
+              case "$key" in
+                *roccet*) grp=roccet ;;
+                *bbr*) grp=bbr ;;
+                *bpf*) grp=bpf ;;
+                *per-vma*|*"per vma"*|*vma_lock*|*"vma lock"*) grp=per-vma-lock ;;
+                *maple_tree*|*"maple tree"*) grp=maple-tree ;;
+                *softlock*|*"soft lockup"*|*lockup*) grp=softlock ;;
+                *) grp=lain ;;
+              esac
+              bad=""
+              if g cherry-pick -x "$c" >"$RUNNER_TEMP/pick.log" 2>&1; then
+                st=BERSIH
+              else
+                bad="$(g diff --name-only --diff-filter=U | paste -sd, -)"
+                if [ -n "$bad" ]; then st=KONFLIK
+                elif grep -qiE 'is now empty|nothing to commit' "$RUNNER_TEMP/pick.log"; then st=SUDAH-ADA
+                else st=ERROR; bad="$(head -3 "$RUNNER_TEMP/pick.log" | tr '\n\t' '  ')"
+                fi
+                g reset -q --hard; g cherry-pick --quit 2>/dev/null || true
+              fi
+              printf '%s\t%s\t%s\t%s\t%s\n' "$st" "$grp" "${c:0:12}" "$subj" "$bad" >> "$OUT/port-report.tsv"
+            done
+          done
+          {
+            echo "### Uji porting re-noroi (BERSIH belum berarti bisa dikompilasi)"
+            echo '```'
+            tail -n +2 "$OUT/port-report.tsv" | awk -F'\t' '{n[$2" "$1]++} END{for(k in n) print k": "n[k]}' | sort
+            echo '```'
+          } | tee "$OUT/ringkasan.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUT/ringkasan.md"
+          git worktree remove --force "$WT"
+
+      - name: Upload laporan uji porting
+        if: ${{ always() && env.PORT_PROBE == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan-porting-renoroi
+          path: port-report/
+          if-no-files-found: warn
