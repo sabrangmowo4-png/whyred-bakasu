@@ -206,7 +206,11 @@ env:
   MAPLE_DEFAULT: 'true'
 
   # --- Uji porting commit re-noroi (laporan saja). 'false' untuk mematikan. Urutan rentang: lama dulu. ---
-  PORT_PROBE: "true"
+  PORT_PROBE: "false"
+  # Commit yang benar-benar dipasang. Kosongkan PORT_APPLY untuk mematikan. Grup yang gagal dibatalkan utuh.
+  PORT_APPLY: "semua"
+  PORT_PICKS_roccet: "eb4c6deaeecc e7792e357b57 9ea8acc64ae9 d4874cd3b5df"
+  PORT_PICKS_bpf: "93dce4de2bcf db9d5df42620 1927cda28f0a 81a6a96ef3a1"
   PORT_REPO: https://github.com/re-noroi/kernel_sm8250
   PORT_RANGES: "f93def9604dd3cb4e046a09ce923c9166f6e23c9..16521a6e2b43f694f0445212ccf0beaea8e8ce9d 16521a6e2b43f694f0445212ccf0beaea8e8ce9d..521f3a7d29d6b673eb48d772ce5d6b3678b68728"
   # --- Upstream CIP (merge ke tree sebelum patch lain) ---
@@ -960,6 +964,57 @@ jobs:
             while read -r C; do [ -n "$C" ] && git log -1 --format='- `%h` %an: %s' "$C"; done < /tmp/mm-picked.txt
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::${PICKED} commit Maya (memory/LZO-RLE/c9) terintegrasi"
+
+      - name: Pasang commit re-noroi (ROCCET + perbaikan BPF)
+        if: ${{ env.PORT_APPLY != '' }}
+        working-directory: kernel
+        run: |
+          set -uo pipefail
+          git remote remove port 2>/dev/null || true
+          git remote add port "$PORT_REPO"
+          SHAS="$(for r in $PORT_RANGES; do echo "${r%%..*}"; echo "${r##*..}"; done | sort -u)"
+          git fetch --no-tags --filter=blob:none port $SHAS || { echo "::error::fetch $PORT_REPO gagal"; exit 1; }
+          g() { git -c user.name=port -c user.email=port@localhost "$@"; }
+          DONE=""
+          if [ "$PORT_APPLY" = semua ]; then
+            # Semua commit berurutan; yang konflik/kosong dilewati dan dicatat.
+            OUT="$GITHUB_WORKSPACE/port-semua"; mkdir -p "$OUT"; n_ok=0; n_skip=0
+            printf 'commit\tjudul\tfile_konflik\n' > "$OUT/dilewati.tsv"
+            for r in $PORT_RANGES; do
+              for c in $(git rev-list --reverse --topo-order --no-merges "$r"); do
+                if g cherry-pick -x "$c" >/dev/null 2>&1; then n_ok=$((n_ok+1)); continue; fi
+                printf '%s\t%s\t%s\n' "${c:0:12}" "$(git log -1 --format=%s "$c")" "$(git diff --name-only --diff-filter=U | paste -sd, -)" >> "$OUT/dilewati.tsv"
+                git cherry-pick --abort 2>/dev/null || git cherry-pick --quit 2>/dev/null || true
+                n_skip=$((n_skip+1))
+              done
+            done
+            echo "Terpasang: ${n_ok}, dilewati: ${n_skip}" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -f net/ipv4/tcp_roccet.c ]; then echo "PORT_DONE=roccet" >> "$GITHUB_ENV"; fi
+            exit 0
+          fi
+          for grp in $PORT_APPLY; do
+            var="PORT_PICKS_${grp}"; start="$(git rev-parse HEAD)"; ok=1
+            for c in ${!var}; do
+              if ! g cherry-pick -x "$c"; then
+                echo "::warning::grup ${grp} gagal di ${c}; seluruh grup dibatalkan"
+                git diff --name-only --diff-filter=U || true
+                git cherry-pick --abort 2>/dev/null || true
+                git reset --keep "$start" || exit 1
+                ok=0; break
+              fi
+            done
+            [ "$ok" = 1 ] && DONE="$DONE $grp"
+          done
+          echo "PORT_DONE=${DONE# }" >> "$GITHUB_ENV"
+          echo "### Commit re-noroi terpasang: ${DONE:-tidak ada}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload daftar commit yang dilewati
+        if: ${{ always() && env.PORT_APPLY == 'semua' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: porting-dilewati
+          path: port-semua/
+          if-no-files-found: warn
 
       - name: Backport lz4 1.11.1 + perbaikan dari re-noroi/kernel_sm8250
         if: ${{ env.RN_LZ4 == 'true' || env.RN_FIXES == 'true' }}
@@ -4223,6 +4278,11 @@ jobs:
             echo "enable_bbr=false: konfigurasi TCP dibiarkan seperti defconfig tree"
           fi
 
+          # --- ROCCET (dipasang langkah re-noroi); default TCP tetap BBR ---
+          case " ${PORT_DONE:-} " in *" roccet "*)
+            scripts/config --file out/.config -e TCP_CONG_ADVANCED -e TCP_CONG_ROCCET ;;
+          esac
+
           # --- BORE scheduler ---
           # Terbukti ikut dikompilasi di build sebelumnya (kernel/sched/bore.o). Di sini hanya dipastikan opsi Kconfig-nya
           # menyala (bila source menyediakan simbolnya) dan diverifikasi sesudah olddefconfig.
@@ -4567,6 +4627,14 @@ jobs:
           esac
           ls -lh out/arch/arm64/boot/ || true
 
+      - name: Verifikasi ROCCET ikut dikompilasi
+        if: ${{ contains(env.PORT_DONE, 'roccet') }}
+        working-directory: kernel
+        run: |
+          grep -q '^CONFIG_TCP_CONG_ROCCET=y' out/.config || { echo "::error::CONFIG_TCP_CONG_ROCCET tidak aktif"; exit 1; }
+          test -f out/net/ipv4/tcp_roccet.o || { echo "::error::tcp_roccet.o tidak ada"; exit 1; }
+          echo "OK      ROCCET ikut di kernel"
+
       - name: Verifikasi BBR + BORE ikut ter-link di kernel
         working-directory: kernel
         run: |
@@ -4830,7 +4898,7 @@ jobs:
           include-hidden-files: true
 
       - name: Upload ke GitHub Release
-        if: ${{ inputs.release }}
+        if: ${{ (inputs.release) && env.PORT_APPLY != 'semua' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
