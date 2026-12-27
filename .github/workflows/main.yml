@@ -4068,6 +4068,10 @@ jobs:
             "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/contents/adios.c?ref=${GITHUB_SHA}" -o block/adios-iosched.c \
             || { echo "::error::adios.c belum diunggah ke root repo"; exit 1; }
           grep -q 'elevator_name = "adios"' block/adios-iosched.c || { echo "::error::adios.c bukan source ADIOS"; exit 1; }
+          # Penyesuaian ke tree ini: completed_request menerima (rq, u64), dan "for (int i ...)" butuh gnu11
+          sed -i 's/^static void adios_completed_request(struct request \*rq) {/static void adios_completed_request(struct request *rq, u64 now_ns) {/' block/adios-iosched.c
+          grep -q 'adios_completed_request(struct request \*rq, u64 now_ns)' block/adios-iosched.c \
+            || { echo "::error::fungsi adios_completed_request tidak sesuai dugaan"; exit 1; }
           if ! grep -q '^config MQ_IOSCHED_ADIOS' block/Kconfig.iosched; then
             python3 - <<'PY'
           p = 'block/Kconfig.iosched'
@@ -4078,7 +4082,7 @@ jobs:
           i = k.rindex('\nendmenu') + 1
           open(p, 'w').write(k[:i] + blk + k[i:])
           PY
-            printf '\nobj-$(CONFIG_MQ_IOSCHED_ADIOS)\t+= adios-iosched.o\n' >> block/Makefile
+            printf '\nCFLAGS_adios-iosched.o\t+= -std=gnu11\nobj-$(CONFIG_MQ_IOSCHED_ADIOS)\t+= adios-iosched.o\n' >> block/Makefile
           fi
 
       - name: Pasang Baseband-guard (LSM pelindung partisi)
