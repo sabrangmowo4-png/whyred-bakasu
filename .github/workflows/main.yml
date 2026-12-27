@@ -209,6 +209,7 @@ env:
   PORT_PROBE: "false"
   # Commit yang benar-benar dipasang. Kosongkan PORT_APPLY untuk mematikan. Grup yang gagal dibatalkan utuh.
   PORT_APPLY: "roccet bpf"
+  PORT_BBR3: "true"
   PORT_PICKS_roccet: "eb4c6deaeecc e7792e357b57 9ea8acc64ae9 d4874cd3b5df"
   PORT_PICKS_bpf: "93dce4de2bcf db9d5df42620 1927cda28f0a 81a6a96ef3a1"
   PORT_REPO: https://github.com/re-noroi/kernel_sm8250
@@ -979,7 +980,14 @@ jobs:
           for grp in $PORT_APPLY; do
             var="PORT_PICKS_${grp}"; start="$(git rev-parse HEAD)"; ok=1
             for c in ${!var}; do
-              if ! g cherry-pick -x "$c"; then
+              # konflik yang HANYA di net/ipv4/Makefile: pertahankan versi whyred lalu tambahkan baris milik commit
+              if ! g cherry-pick -x "$c" && [ "$(git diff --name-only --diff-filter=U)" = net/ipv4/Makefile ]; then
+                git checkout --ours net/ipv4/Makefile
+                git show --format= "$c" -- net/ipv4/Makefile | grep '^+[^+]' | cut -c2- >> net/ipv4/Makefile
+                git add net/ipv4/Makefile
+                GIT_EDITOR=true g cherry-pick --continue || true
+              fi
+              if git rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null || [ "$(git log -1 --format=%B | grep -c "cherry picked from commit $(git rev-parse "$c")")" = 0 ]; then
                 echo "::warning::grup ${grp} gagal di ${c}; seluruh grup dibatalkan"
                 git diff --name-only --diff-filter=U || true
                 git cherry-pick --abort 2>/dev/null || true
@@ -992,36 +1000,19 @@ jobs:
           echo "PORT_DONE=${DONE# }" >> "$GITHUB_ENV"
           echo "### Commit re-noroi terpasang: ${DONE:-tidak ada}" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Kumpulkan bahan porting BBRv3
-        continue-on-error: true
+      - name: Pasang BBRv3 (bbrv3-whyred.patch dari root repo)
+        if: ${{ env.PORT_BBR3 == 'true' }}
         working-directory: kernel
         run: |
-          set -uo pipefail
-          OUT="$GITHUB_WORKSPACE/bahan-bbrv3"; mkdir -p "$OUT/whyred" "$OUT/renoroi" "$OUT/patch"
-          git remote get-url port >/dev/null 2>&1 || git remote add port "$PORT_REPO"
-          SHAS="$(for r in $PORT_RANGES; do echo "${r%%..*}"; echo "${r##*..}"; done | sort -u)"
-          git fetch --no-tags --filter=blob:none port $SHAS || exit 1
-          TIP="${PORT_RANGES##*..}"
-          FILES="net/ipv4/tcp_bbr.c net/ipv4/tcp_rate.c net/ipv4/tcp_input.c net/ipv4/tcp_output.c net/ipv4/tcp_timer.c net/ipv4/tcp_cong.c net/ipv4/tcp.c net/ipv4/Kconfig include/net/tcp.h include/linux/tcp.h include/net/inet_connection_sock.h include/uapi/linux/inet_diag.h"
-          for f in $FILES; do
-            n="${f//\//__}"
-            cp "$f" "$OUT/whyred/$n" || echo "tidak ada di whyred: $f"
-            git show "$TIP:$f" > "$OUT/renoroi/$n" || echo "tidak ada di re-noroi: $f"
-          done
-          i=0
-          for r in $PORT_RANGES; do
-            for c in $( { git rev-list --no-merges "$r" -- net/ipv4/tcp_bbr.c net/ipv4/tcp_rate.c; git rev-list --no-merges -i --grep=bbr "$r"; } | sort -u | git rev-list --no-walk=sorted --stdin | tac ); do
-              i=$((i+1)); git format-patch -1 --stdout "$c" > "$OUT/patch/$(printf '%03d' $i)-${c:0:12}.patch"
-            done
-          done
-          echo "patch terkumpul: $i"
-
-      - name: Upload bahan porting BBRv3
-        uses: actions/upload-artifact@v4
-        with:
-          name: bahan-bbrv3
-          path: bahan-bbrv3/
-          if-no-files-found: warn
+          set -euo pipefail
+          P="$RUNNER_TEMP/bbrv3-whyred.patch"
+          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github.raw" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/contents/bbrv3-whyred.patch?ref=${GITHUB_SHA}" -o "$P" \
+            || { echo "::error::bbrv3-whyred.patch belum diunggah ke root repo"; exit 1; }
+          git apply --check "$P" || { echo "::error::bbrv3-whyred.patch tidak cocok dengan source ini"; exit 1; }
+          git apply --index "$P"
+          git -c user.name=port -c user.email=port@localhost commit -qm "tcp: BBRv3 (port whyred)"
+          echo "::notice::BBRv3 terpasang"
 
       - name: Backport lz4 1.11.1 + perbaikan dari re-noroi/kernel_sm8250
         if: ${{ env.RN_LZ4 == 'true' || env.RN_FIXES == 'true' }}
