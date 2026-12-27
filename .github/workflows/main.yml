@@ -1,11 +1,11 @@
 name: Whyred Kernel 4.19 - BakaSU + NoMount + CIP + BBR + BORE + Maple
 
 # Simpan file ini di: .github/workflows/bakasu-whyred.yml
-# PEMBARUAN: pin BakaSU 35351 (4ccbfff0) + uji porting re-noroi (laporan). Sebelumnya disamakan dengan workflow lavender / main:
+# PEMBARUAN: pin BakaSU 35353 (591cb528) + uji porting re-noroi (laporan). Sebelumnya disamakan dengan workflow lavender / main:
 #            selinux_hide_expand versi lavender (skrip tertanam, hunk inode_setxattr via jangkar) | merge tag CAF LA.UM.12.2.1.r1-04000-sdm660.0
 #            sesudah merge CIP + langkah verifikasi (input merge_caf; tag di env CAF_TAG) | NoMount v2.4.0 dengan retry unduh + cek struktur |
 #            Maya memory tuning (RystX) + LZO-RLE zram + backport CodeLinaro c9 (input maya_mem_commits) + verifikasi LZO-RLE dan ZRAM/kompresor.
-#            BakaSU dinaikkan ke manager v1.0.0 (35351, commit 4ccbfff0): repo BakaSU hanya punya tag v1.0.0 sekarang,
+#            BakaSU dinaikkan ke manager v1.0.0 (35353, commit 591cb528): repo BakaSU hanya punya tag v1.0.0 sekarang,
 #            jadi commit 07ca95c7 (35337) tidak bisa di-describe dan langkah 'Verifikasi pasangan KSU/KSUD' gagal. Langkah itu dihapus. Langkah audit zram lz4kd/lz4kdr khusus whyred dihapus: backends[] zcomp.c
 #            sudah memuat lz4kd/lz4kdr, dan kompresor diverifikasi oleh langkah 'Verifikasi ZRAM + kompresor' (sama dengan lavender).
 #            Batas 25 input workflow_dispatch: cip_commit dan susfs_kernel_patch dipindah ke env (CIP_PIN, SUSFS_KERNEL_PATCH) untuk memberi
@@ -19,9 +19,9 @@ name: Whyred Kernel 4.19 - BakaSU + NoMount + CIP + BBR + BORE + Maple
 #
 # Nama kernel : suffix "かいぜん" (uname -r = CONFIG_LOCALVERSION defconfig + "-かいぜん"); nama file zip memakai romaji "Kaizen".
 # Metode root : BakaSU (Baka-SU/BakaSU) built-in (CONFIG_KSU=y), mode "SUSFS Inline Hook". Manager: APK com.resukisu.resukisu
-#               v1.0.0 (versionCode 35351; ksud di APK = 1.0.0-10-g4ccbfff0, UAPI 7), sertifikat "ReSukiSU" size 0x377 sha256 d3469712...
-#               ksu_ref default = KOSONG: selama ksu_version_code = 35351, workflow memakai commit sumber yang tertanam di APK
-#               (KSU_APK_COMMIT = 4ccbfff0). Untuk versionCode lain dipilih commit ke-N, diverifikasi dengan hitungan commit; bila tidak
+#               v1.0.0 (versionCode 35353; ksud di APK = 1.0.0-12-g591cb528), sertifikat "ReSukiSU" size 0x377 sha256 d3469712...
+#               ksu_ref default = KOSONG: selama ksu_version_code = 35353, workflow memakai commit sumber yang tertanam di APK
+#               (KSU_APK_COMMIT = 591cb528). Untuk versionCode lain dipilih commit ke-N, diverifikasi dengan hitungan commit; bila tidak
 #               ketemu, pakai ujung branch + peringatan. Gerbang SELinux (fix detection point, fallback is_original, ksu_advance_original_types) tetap aktif.
 #               Versi driver: angka KSU_VERSION dipaksa = versionCode manager lewat variabel make, TANPA mengubah/commit apa pun di KernelSU/.
 # SUSFS       : v2.4.0, patch Jack "susfs_patch_to_4.19 (11)" (file yang Anda kirim) tertanam di file ini (tar.xz + base64) bersama skrip hook
@@ -42,7 +42,7 @@ on:
   workflow_dispatch:
     inputs:
       ksu_ref:
-        description: "Hash commit / tag / branch BakaSU (Baka-SU/BakaSU). KOSONG (default) = otomatis: commit yang tertanam di APK (4ccbfff0) untuk ksu_version_code 35351, atau commit yang versionCode-nya sama dengan ksu_version_code; bila tidak ditemukan, memakai ujung branch dengan peringatan. Isi hash untuk memaksa commit tertentu."
+        description: "Hash commit / tag / branch BakaSU (Baka-SU/BakaSU). KOSONG (default) = otomatis: commit yang tertanam di APK (591cb528) untuk ksu_version_code 35353, atau commit yang versionCode-nya sama dengan ksu_version_code; bila tidak ditemukan, memakai ujung branch dengan peringatan. Isi hash untuk memaksa commit tertentu."
         default: ""
         required: false
         type: string
@@ -55,8 +55,8 @@ on:
         type: boolean
         default: true
       ksu_version_code:
-        description: "versionCode manager BakaSU yang dipakai. Default 35351 = APK BakaSU_v1.0.0_35351."
-        default: "35351"
+        description: "versionCode manager BakaSU yang dipakai. Default 35353 = APK BakaSU_v1.0.0_35353."
+        default: "35353"
         required: false
         type: string
       kernel_repo:
@@ -190,11 +190,11 @@ env:
   # guard konteks privileged (ksu/magisk/lsposed/adbroot/kp, dll.) dari UID aplikasi + tanpa "-dirty" di KSU_COMMIT_SHA. 'false' untuk mematikan.
   SELINUX_HIDE_EXPAND: "true"
   KSU_SYNC_VERSION: ${{ inputs.ksu_sync_version == false && 'false' || 'true' }}
-  KSU_VERSION_CODE: ${{ inputs.ksu_version_code || '35351' }}
-  # Identitas manager BakaSU v1.0.0 versionCode 35351 (diekstrak dari APK 35351: com.resukisu.resukisu, sertifikat v2 ReSukiSU size 0x377 sha256 d3469712...; sama dengan APK 35285-35346)
-  # Commit sumber yang tertanam di ksud APK 35351 (versi ksud 1.0.0-10-g4ccbfff0, UAPI 7). Dipakai sebagai pin otomatis bila ksu_ref kosong.
-  KSU_APK_CODE: "35351"
-  KSU_APK_COMMIT: "4ccbfff0"
+  KSU_VERSION_CODE: ${{ inputs.ksu_version_code || '35353' }}
+  # Identitas manager BakaSU v1.0.0 versionCode 35353 (diekstrak dari APK 35353: com.resukisu.resukisu, sertifikat v2 ReSukiSU size 0x377 sha256 d3469712...; sama dengan APK 35285-35346)
+  # Commit sumber yang tertanam di ksud APK 35353 (versi ksud 1.0.0-12-g591cb528). Dipakai sebagai pin otomatis bila ksu_ref kosong.
+  KSU_APK_CODE: "35353"
+  KSU_APK_COMMIT: "591cb528"
   KSU_APK_UAPI: "7"
   KSU_MANAGER_PKG: com.resukisu.resukisu
   KSU_MANAGER_CERT_SIZE: "0x377"
@@ -210,6 +210,11 @@ env:
   # Commit yang benar-benar dipasang. Kosongkan PORT_APPLY untuk mematikan. Grup yang gagal dibatalkan utuh.
   PORT_APPLY: "roccet bpf"
   PORT_BBR3: "true"
+  # ADIOS I/O scheduler (file adios.c di root repo). "false" untuk mematikan.
+  ADIOS_ENABLE: "true"
+  # Baseband-guard (LSM pelindung partisi). "false" untuk mematikan. Commit dikunci.
+  BBG_ENABLE: "true"
+  BBG_REF: "48d9fdea643bcb41d204541400e9d8656b97a54f"
   PORT_PICKS_roccet: "eb4c6deaeecc e7792e357b57 9ea8acc64ae9 d4874cd3b5df"
   PORT_PICKS_bpf: "93dce4de2bcf db9d5df42620 1927cda28f0a 81a6a96ef3a1"
   PORT_REPO: https://github.com/re-noroi/kernel_sm8250
@@ -2289,7 +2294,7 @@ jobs:
           echo "Branch bawaan repo: ${BR:-?}"
           if [ -z "$KSU_REF" ]; then
             KSU_REF_NOTE="ujung branch ${BR:-bawaan} (commit terbaru)"
-            # Pin 1 (utama): commit sumber yang tertanam di APK manager (ksud 1.0.0-10-g4ccbfff0). Berlaku bila ksu_version_code = versionCode APK itu.
+            # Pin 1 (utama): commit sumber yang tertanam di APK manager (ksud 1.0.0-12-g591cb528). Berlaku bila ksu_version_code = versionCode APK itu.
             PINNED=0
             if [ "$KSU_VERSION_CODE" = "$KSU_APK_CODE" ] && [ -n "$KSU_APK_COMMIT" ] \
                && git -C KernelSU rev-parse -q --verify "${KSU_APK_COMMIT}^{commit}" >/dev/null \
@@ -2463,7 +2468,7 @@ jobs:
             echo "(nama paket ${KSU_MANAGER_PKG} tidak muncul di kernel/; wajar bila driver hanya memeriksa tanda tangan)"
           fi
 
-          # 3) Versi: samakan angka versi driver dengan versionCode manager (APK BakaSU v1.0.0 = 35351).
+          # 3) Versi: samakan angka versi driver dengan versionCode manager (APK BakaSU v1.0.0 = 35353).
           CODE="$KSU_VERSION_CODE"
           case "$CODE" in ''|*[!0-9]*) echo "::error::ksu_version_code harus angka (dapat: '$CODE')"; exit 1 ;; esac
           VPAT='(^|[[:space:]])(override[[:space:]]+)?KSU_VERSION[[:space:]]*[:?]?=|DKSU_VERSION='
@@ -4054,6 +4059,45 @@ jobs:
           fi
           git grep -n 'default-const-init-unsafe' -- . ':!*Makefile*' ':!*.mk' | head -5 || true
 
+      - name: Pasang ADIOS I/O scheduler (adios.c dari root repo)
+        if: ${{ env.ADIOS_ENABLE == 'true' }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github.raw" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/contents/adios.c?ref=${GITHUB_SHA}" -o block/adios-iosched.c \
+            || { echo "::error::adios.c belum diunggah ke root repo"; exit 1; }
+          grep -q 'elevator_name = "adios"' block/adios-iosched.c || { echo "::error::adios.c bukan source ADIOS"; exit 1; }
+          if ! grep -q '^config MQ_IOSCHED_ADIOS' block/Kconfig.iosched; then
+            python3 - <<'PY'
+          p = 'block/Kconfig.iosched'
+          k = open(p).read()
+          blk = ('config MQ_IOSCHED_ADIOS\n'
+                 '\ttristate "Adaptive Deadline I/O scheduler (ADIOS)"\n'
+                 '\tdefault y\n\n')
+          i = k.rindex('\nendmenu') + 1
+          open(p, 'w').write(k[:i] + blk + k[i:])
+          PY
+            printf '\nobj-$(CONFIG_MQ_IOSCHED_ADIOS)\t+= adios-iosched.o\n' >> block/Makefile
+          fi
+
+      - name: Pasang Baseband-guard (LSM pelindung partisi)
+        if: ${{ env.BBG_ENABLE == 'true' }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          command -v gawk >/dev/null 2>&1 || sudo apt-get install -y gawk
+          git clone -q https://github.com/vc-teahouse/Baseband-guard Baseband-guard
+          git -C Baseband-guard checkout -q "$BBG_REF"
+          sh Baseband-guard/setup.sh "$BBG_REF"
+          [ "$(git -C Baseband-guard rev-parse HEAD)" = "$BBG_REF" ] || { echo "::error::Baseband-guard tidak berada di $BBG_REF"; exit 1; }
+          grep -q 'baseband-guard/' security/Makefile && grep -q 'security/baseband-guard/Kconfig' security/Kconfig \
+            || { echo "::error::Baseband-guard tidak tersambung ke security/"; exit 1; }
+          # hanya bila tree punya CONFIG_LSM (backport); 4.19 asli tidak punya
+          if grep -qE '^config LSM$' security/Kconfig; then
+            sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' security/Kconfig
+          fi
+
       - name: Build kernel
         working-directory: kernel
         # Nilai input dilewatkan lewat env (bukan ${{ }} di dalam run): blok run yang memuat ekspresi dibatasi 21000 karakter.
@@ -4288,6 +4332,15 @@ jobs:
           case " ${PORT_DONE:-} " in *" roccet "*)
             scripts/config --file out/.config -e TCP_CONG_ADVANCED -e TCP_CONG_ROCCET ;;
           esac
+
+          # --- mq-deadline (bawaan 4.19); tidak mengubah scheduler default ---
+          scripts/config --file out/.config -e MQ_IOSCHED_DEADLINE
+
+          # --- ADIOS; tidak mengubah scheduler default ---
+          if [ "${ADIOS_ENABLE:-}" = true ]; then scripts/config --file out/.config -e MQ_IOSCHED_ADIOS; fi
+
+          # --- Baseband-guard ---
+          if [ "${BBG_ENABLE:-}" = true ]; then scripts/config --file out/.config -e SECURITY -e BBG; fi
 
           # --- BORE scheduler ---
           # Terbukti ikut dikompilasi di build sebelumnya (kernel/sched/bore.o). Di sini hanya dipastikan opsi Kconfig-nya
@@ -4632,6 +4685,29 @@ jobs:
             *) echo "::error::kernel.release '${KREL}' tidak berakhiran '${KERNEL_LOCALVERSION}'"; exit 1 ;;
           esac
           ls -lh out/arch/arm64/boot/ || true
+
+      - name: Verifikasi mq-deadline ikut dikompilasi
+        working-directory: kernel
+        run: |
+          grep -q '^CONFIG_MQ_IOSCHED_DEADLINE=y' out/.config || { echo "::error::CONFIG_MQ_IOSCHED_DEADLINE tidak aktif"; exit 1; }
+          test -f out/block/mq-deadline.o || { echo "::error::mq-deadline.o tidak ada"; exit 1; }
+          echo "OK      mq-deadline ikut di kernel"
+
+      - name: Verifikasi ADIOS ikut dikompilasi
+        if: ${{ env.ADIOS_ENABLE == 'true' }}
+        working-directory: kernel
+        run: |
+          grep -q '^CONFIG_MQ_IOSCHED_ADIOS=y' out/.config || { echo "::error::CONFIG_MQ_IOSCHED_ADIOS tidak aktif"; exit 1; }
+          test -f out/block/adios-iosched.o || { echo "::error::adios-iosched.o tidak ada"; exit 1; }
+          echo "OK      ADIOS ikut di kernel"
+
+      - name: Verifikasi Baseband-guard ikut dikompilasi
+        if: ${{ env.BBG_ENABLE == 'true' }}
+        working-directory: kernel
+        run: |
+          grep -q '^CONFIG_BBG=y' out/.config || { echo "::error::CONFIG_BBG tidak aktif"; exit 1; }
+          test -f out/security/baseband-guard/baseband_guard.o || { echo "::error::baseband_guard.o tidak ada"; exit 1; }
+          echo "OK      Baseband-guard ikut di kernel"
 
       - name: Verifikasi ROCCET ikut dikompilasi
         if: ${{ contains(env.PORT_DONE, 'roccet') }}
